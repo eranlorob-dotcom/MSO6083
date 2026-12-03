@@ -234,6 +234,16 @@ header.top{
 .leaflet-control-attribution a{color:var(--teal) !important}
 .leaflet-bar a{background:#0b1b22 !important;color:var(--ink) !important;border-color:var(--line) !important}
 .leaflet-bar a:hover{background:#163039 !important}
+/* sélecteur de fond de carte */
+.leaflet-control-layers{background:#0b1b22e8 !important;color:var(--ink2) !important;border:1px solid var(--line) !important;
+  border-radius:10px !important;box-shadow:0 6px 20px #0006 !important;backdrop-filter:blur(6px)}
+.leaflet-control-layers-expanded{padding:8px 12px !important;font-size:.8rem;font-weight:700}
+.leaflet-control-layers-expanded::before{content:"Fond de carte";display:block;font-size:.68rem;font-weight:700;
+  letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.leaflet-control-layers label{display:flex;align-items:center;min-height:28px;cursor:pointer}
+.leaflet-control-layers label:hover{color:var(--ink)}
+.leaflet-control-layers input{accent-color:var(--teal);margin:0 7px 0 0}
+.leaflet-control-layers-toggle{filter:invert(1) brightness(1.6)}
 
 /* mobile sheet handle */
 .sheet-handle{display:none}
@@ -5903,13 +5913,29 @@ function compute(rec){
 }
 
 /* ===================== Carte ===================== */
-const map = L.map('map',{zoomControl:true, attributionControl:true, minZoom:4, maxZoom:13})
+const map = L.map('map',{zoomControl:true, attributionControl:false, minZoom:4, maxZoom:13})
   .setView([47.9,-71.6], window.innerWidth<860?5:6);
 L.control.attribution({prefix:false}).addTo(map);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
-  subdomains:'abcd', maxZoom:19,
-  attribution:'© OpenStreetMap, © CARTO · Indice INSPQ 2021'
-}).addTo(map);
+/* Fonds de carte du gouvernement du Québec (géoservices IGO/MSP, sans clé d'API).
+   Service TMS : l'axe Y est inversé, d'où {-y}. Couverture : territoire québécois. */
+const ATTR_QC='© <a href="https://www.quebec.ca/droit-auteur" target="_blank" rel="noopener">Gouvernement du Québec</a> · Indice INSPQ 2021';
+const QC_TMS=['https://geoegl.msp.gouv.qc.ca/carto/tms/1.0.0/',
+              'https://geoegl.msp.gouv.qc.ca/apis/carto/tms/1.0.0/'];   // 2e adresse = relève
+function fondQc(couche, ext){
+  const url=i=>QC_TMS[i]+couche+'@EPSG_3857/{z}/{x}/{-y}.'+ext;
+  const lyr=L.tileLayer(url(0),{maxZoom:19, attribution:ATTR_QC});
+  // Si la première adresse ne répond pas, on bascule une seule fois sur la seconde
+  let ok=false, err=0, bascule=false;
+  lyr.on('tileload',()=>{ok=true;});
+  lyr.on('tileerror',()=>{ if(!ok && !bascule && ++err>=3){ bascule=true; lyr.setUrl(url(1)); } });
+  return lyr;
+}
+const FONDS={
+  'Réseau':   fondQc('carte_gouv_qc_public','png'),
+  'Imagerie': fondQc('orthos','png')
+};
+FONDS['Réseau'].addTo(map);
+L.control.layers(FONDS,null,{position:'topright',collapsed:window.innerWidth<860}).addTo(map);
 
 // Échelle choroplèthe (% population en désert)
 function choroColor(p, indice){
